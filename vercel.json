@@ -1,0 +1,8 @@
+{
+  "rewrites": [
+    { "source": "/:code([A-Za-z]{4})", "destination": "/index.html" }
+  ],
+  "headers": [
+    { "source": "/api/(.*)", "headers": [{ "key": "Cache-Control", "value": "no-store" }] }
+  ]
+}

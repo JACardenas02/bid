@@ -1,0 +1,13 @@
+{
+  "name": "bid-party-game",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "bid: a free-for-all party game. Guess the number, don't go over.",
+  "scripts": {
+    "dev": "node dev-server.mjs"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

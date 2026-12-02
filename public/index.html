@@ -1,0 +1,653 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="theme-color" content="#FBFAFE">
+<meta name="description" content="bid: a party game for your phones. Guess the number. Don't go over.">
+<title>bid</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800;900&display=swap" rel="stylesheet">
+<style>
+/* ================= Tokens ================= */
+:root{
+  --bg:#FBFAFE; --ink:#2B2A5A; --muted:#8C8BA8; --line:#E7E5F2; --tile:#F1F0F8; --card:#fff;
+  --purple:#6C70B8; --purple-d:#4D519A; --purple-l:#E6E6F6;
+  --yellow:#F6CF57; --yellow-d:#D9A93A; --red:#E05A6A; --pink:#EF7AA8; --pink-d:#CC5A88;
+  --green:#6AAE5A; --sky:#8FD3EA;
+  --f:"Nunito","Varela Round",ui-rounded,"SF Pro Rounded","Segoe UI",system-ui,sans-serif;
+  --ease:cubic-bezier(.2,.8,.2,1); --boing:cubic-bezier(.3,1.6,.5,1);
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:700 15px/1.35 var(--f);-webkit-font-smoothing:antialiased;overflow:hidden;touch-action:manipulation}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;-webkit-tap-highlight-color:transparent}
+button:disabled{cursor:default}
+:focus-visible{outline:3px solid var(--purple);outline-offset:3px;border-radius:14px}
+[hidden]{display:none!important}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+/* ================= Shell: always exactly one screen ================= */
+.app{height:100dvh;display:grid;grid-template-rows:60px 1fr auto;max-width:560px;margin:0 auto;padding:0 20px env(safe-area-inset-bottom)}
+header{display:grid;grid-template-columns:40px 1fr auto;align-items:center;gap:12px}
+header.center{grid-template-columns:1fr}
+header.center .hmid{justify-self:center}
+.hmid{display:flex;align-items:center;justify-content:center;min-width:0}
+main{min-height:0;overflow:hidden;display:flex;flex-direction:column;justify-content:center;gap:clamp(10px,2.4vh,22px);padding:6px 0}
+footer{padding:12px 0 20px;display:flex;flex-direction:column;gap:8px}
+main>*{min-width:0;flex-shrink:0;animation:rise .45s var(--ease) both}
+main>*:nth-child(2){animation-delay:.05s}main>*:nth-child(3){animation-delay:.1s}main>*:nth-child(4){animation-delay:.15s}main>*:nth-child(5){animation-delay:.2s}
+footer>*{animation:rise .45s .1s var(--ease) both}
+main.still>*,footer.still>*{animation:none}
+
+.x{width:40px;height:40px;border:none;background:none;border-radius:50%;display:grid;place-items:center;color:#B9B7CF}
+.x:hover{color:var(--ink);background:var(--tile)}
+.x svg{width:22px;height:22px}
+.bar{flex:1;height:16px;border-radius:99px;background:var(--tile);overflow:hidden}
+.bar i{display:block;height:100%;min-width:16px;border-radius:99px;background:var(--purple);position:relative;transition:width .6s var(--boing)}
+.bar i::after{content:"";position:absolute;left:8px;right:8px;top:4px;height:4px;border-radius:4px;background:rgba(255,255,255,.35)}
+.chip{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px;border-radius:99px;background:var(--tile);font:900 13px/1 var(--f);letter-spacing:.08em;color:var(--ink);border:none}
+.chip.round{letter-spacing:0;background:none;color:var(--purple)}
+.chip.round svg{width:18px;height:18px}
+.offline{position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:30;background:var(--ink);color:#fff;font:800 13px var(--f);padding:8px 14px;border-radius:99px;animation:pop .3s var(--boing)}
+
+/* ================= Logo ================= */
+.logo{display:block;height:28px;width:auto;overflow:visible}
+.logo-big{height:clamp(56px,10vh,84px);margin:0 auto}
+.logo .peek{transform-origin:67px 24px;transform-box:view-box;animation:peek 4s 1.2s var(--ease) infinite}
+
+/* ================= Buttons & fields ================= */
+.btn{height:56px;width:100%;border:none;border-radius:18px;background:var(--purple);color:#fff;font:900 18px/1 var(--f);
+  box-shadow:0 5px 0 var(--purple-d);transition:transform .08s,box-shadow .08s,filter .15s;display:flex;align-items:center;justify-content:center;gap:8px}
+.btn:hover{filter:brightness(1.06)}
+.btn:active{transform:translateY(5px);box-shadow:0 0 0 var(--purple-d)}
+.btn:disabled{background:var(--tile);color:#B3B1C9;box-shadow:0 5px 0 #E1DFEE;transform:none;filter:none}
+.btn.alt{background:#fff;color:var(--ink);box-shadow:0 0 0 2px var(--line),0 5px 0 2px var(--line)}
+.btn.alt:active{box-shadow:0 0 0 2px var(--line)}
+.btn.busy{pointer-events:none;opacity:.7}
+.link{border:none;background:none;color:var(--purple);font:900 15px var(--f);height:40px;padding:0 14px;border-radius:12px;align-self:center}
+.link:hover{background:var(--purple-l)}
+.field{height:56px;width:100%;min-width:0;border-radius:18px;border:2px solid var(--line);background:#fff;padding:0 18px;font:800 18px var(--f);color:var(--ink);outline:none;transition:border-color .15s}
+.field:focus{border-color:var(--purple)}
+.field::placeholder{color:#B9B7CF}
+.round-btn{width:56px;height:56px;border:none;border-radius:18px;background:var(--purple);color:#fff;box-shadow:0 5px 0 var(--purple-d);display:grid;place-items:center;flex:none;transition:transform .08s,box-shadow .08s}
+.round-btn:active{transform:translateY(5px);box-shadow:none}
+.round-btn svg{width:24px;height:24px}
+.err{min-height:20px;margin:0;color:var(--red);font:800 13px var(--f);text-align:center}
+
+/* ================= Critters ================= */
+.critter{display:block;overflow:visible}
+.critter .eyes{transform-origin:60px 58px;transform-box:view-box;animation:blink 4.5s infinite}
+.critter .gav{transform-origin:104px 70px;transform-box:view-box}
+.critter.bang .gav{animation:bang .45s var(--ease) 3}
+.critter.jump{animation:jump .6s var(--boing) 2}
+.critter.bob{animation:bob 2.8s ease-in-out infinite}
+.critter.wobble{animation:wobble .5s var(--ease) 2}
+
+/* ================= Home ================= */
+.hero{position:relative;height:clamp(150px,27vh,240px);display:grid;place-items:center}
+.hero .critter{width:clamp(104px,19vh,176px);height:auto}
+.orb{position:absolute;width:clamp(18px,3.6vh,30px);animation:float 3.2s ease-in-out infinite,pop .5s var(--boing) both}
+.lede{margin:0;text-align:center;color:var(--muted);font-size:clamp(15px,2.2vh,18px)}
+.homeform{display:flex;flex-direction:column;gap:10px}
+.joinrow{display:flex;gap:10px}
+.joinrow .field{text-transform:uppercase;letter-spacing:.3em;text-align:center;font-weight:900}
+.joinrow .field::placeholder{letter-spacing:0;text-transform:none}
+.joinrow .btn{width:auto;padding:0 24px;flex:none}
+
+/* ================= Host bubble ================= */
+.host{display:flex;align-items:flex-end;gap:10px}
+.host .critter{width:clamp(78px,13vh,108px);flex:none}
+.bubble{position:relative;flex:1;min-width:0;background:#fff;border:2px solid var(--line);border-radius:20px;padding:14px 16px;font:800 clamp(16px,2.6vh,20px)/1.3 var(--f);margin-bottom:clamp(18px,4vh,36px);animation:pop .45s .12s var(--boing) both}
+.bubble::before,.bubble::after{content:"";position:absolute;left:-12px;bottom:18px;border:10px solid transparent;border-right:12px solid var(--line);border-left:0}
+.bubble::after{left:-9px;border-right-color:#fff}
+.bubble b{color:var(--purple)}
+.bubble.sm{font-size:15px;padding:10px 14px;margin-bottom:10px}
+
+/* ================= Lobby ================= */
+.codebox{display:flex;flex-direction:column;align-items:center;gap:10px;border:none;background:none;padding:0}
+.tiles{display:flex;gap:8px}
+.tiles b{width:clamp(52px,9vh,68px);height:clamp(60px,10.5vh,78px);border-radius:16px;background:#fff;border:2px solid var(--line);box-shadow:0 5px 0 var(--line);display:grid;place-items:center;font:900 clamp(30px,5.4vh,42px)/1 var(--f);animation:flip .5s calc(var(--i) * 80ms + 100ms) var(--boing) both}
+.share{display:inline-flex;align-items:center;gap:6px;color:var(--purple);font:900 15px var(--f);padding:6px 12px;border-radius:12px}
+.codebox:hover .share{background:var(--purple-l)}
+.share svg{width:18px;height:18px}
+.people{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;align-content:center}
+.person{display:inline-flex;align-items:center;gap:6px;height:44px;padding:0 14px 0 4px;border-radius:99px;background:#fff;border:2px solid var(--line);font:800 15px var(--f);animation:drop .5s var(--boing) both;position:relative}
+.person.away{opacity:.45}
+.person small{color:var(--muted);font-weight:800}
+.person .crown{position:absolute;top:-10px;left:12px;width:18px;height:18px;color:var(--yellow)}
+
+/* ================= Avatars ================= */
+.av{width:36px;height:36px;flex:none;display:block}
+.av .critter{width:100%;height:100%}
+
+/* ================= Bid ================= */
+.amount input{display:block;width:100%;border:none;background:none;text-align:center;font:900 clamp(52px,10vh,84px)/1 var(--f);color:var(--ink);outline:none;padding:0;letter-spacing:-.02em;font-variant-numeric:tabular-nums;caret-color:var(--purple)}
+.amount input:focus{color:var(--purple)}
+.unit{text-align:center;color:var(--muted);margin-top:2px}
+.dial{display:flex;align-items:center;gap:12px}
+.thermo{flex:1;min-width:0;position:relative;height:56px;display:flex;align-items:center}
+.thermo .bulb{position:absolute;left:-4px;width:40px;height:40px;border-radius:50%;background:var(--pink);box-shadow:inset -4px -4px 0 rgba(0,0,0,.1),inset 6px 6px 0 rgba(255,255,255,.35);pointer-events:none;z-index:1}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:28px;margin:0;border-radius:99px;outline:none;
+  background:linear-gradient(90deg,var(--pink) 0 var(--p),var(--tile) var(--p) 100%);box-shadow:inset 0 0 0 3px var(--line)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:40px;height:40px;border-radius:50%;background:#fff;border:4px solid var(--ink);box-shadow:0 4px 0 var(--ink);cursor:grab}
+input[type=range]::-moz-range-thumb{width:32px;height:32px;border-radius:50%;background:#fff;border:4px solid var(--ink);box-shadow:0 4px 0 var(--ink);cursor:grab}
+input[type=range]:focus-visible{box-shadow:inset 0 0 0 3px var(--purple)}
+.status{margin:0;text-align:center;color:var(--muted);font-size:13px}
+.who{display:flex;flex-wrap:wrap;justify-content:center;gap:12px}
+.who .w{position:relative;display:flex;flex-direction:column;align-items:center;gap:4px;width:60px;font:800 13px var(--f);color:var(--muted)}
+.who .w .av{width:52px;height:52px;transition:opacity .3s,transform .3s var(--boing)}
+.who .w.wait .av{opacity:.35;transform:scale(.9)}
+.who .w.done{color:var(--ink)}
+.who .w span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.who .ok{position:absolute;top:30px;right:4px;width:22px;height:22px;border-radius:50%;background:var(--green);color:#fff;display:grid;place-items:center;border:3px solid var(--bg);animation:pop .35s var(--boing)}
+.who .ok svg{width:12px;height:12px}
+
+/* ================= Reveal ================= */
+.stage{position:relative;height:var(--h,240px);margin:0 12px}
+.axis{position:absolute;left:-12px;right:-12px;bottom:22px;height:4px;border-radius:4px;background:var(--ink)}
+.tick{position:absolute;bottom:0;transform:translateX(-50%);font-size:13px;color:var(--muted)}
+.tick::before{content:"";position:absolute;left:50%;bottom:22px;width:2px;height:10px;background:var(--ink);transform:translateX(-50%)}
+.tok{position:absolute;bottom:calc(30px + var(--lane) * var(--lh,60px));left:var(--x);transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:0;animation:fallIn .55s var(--d) var(--boing) both;transition:opacity .3s,filter .3s}
+.tok .val{font:900 13px/1 var(--f);background:#fff;border:2px solid var(--ink);border-radius:8px;padding:3px 6px;white-space:nowrap}
+.tok .av{width:34px;height:34px}
+.tok.bust{opacity:.4;filter:grayscale(1)}
+.tok.bust .val{text-decoration:line-through;text-decoration-thickness:2px}
+.tok.win{z-index:3}
+.tok.win .av{animation:jump .6s var(--boing) 2}
+.tok.win .val{background:var(--yellow);border-color:var(--ink)}
+.flag{position:absolute;bottom:22px;left:0;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;z-index:4;transition:left 1.8s cubic-bezier(.45,0,.2,1)}
+.flag.l{align-items:flex-start;transform:translateX(-2px)}
+.flag.r{align-items:flex-end;transform:translateX(calc(-100% + 2px))}
+.flag .lab{background:var(--pink);color:#fff;font:900 17px/1 var(--f);padding:8px 12px;border-radius:12px;white-space:nowrap;box-shadow:0 4px 0 var(--pink-d)}
+.flag .pole{width:4px;height:calc(var(--h,240px) - 66px);background:var(--pink);border-radius:2px}
+.flag.land .lab{animation:thunk .35s var(--boing)}
+.over{position:absolute;bottom:22px;top:0;right:-12px;background:repeating-linear-gradient(-45deg,rgba(224,90,106,.1) 0 10px,transparent 10px 20px);border-radius:12px;opacity:0;transition:opacity .4s}
+.over.on{opacity:1}
+.scores{display:flex;flex-wrap:wrap;justify-content:center;gap:6px}
+.sc{display:flex;align-items:center;gap:4px;height:38px;padding:0 12px 0 2px;border-radius:99px;background:#fff;border:2px solid var(--line);font-weight:900;font-variant-numeric:tabular-nums}
+.sc .av{width:32px;height:32px}
+.sc em{font-style:normal;color:var(--green);animation:pop .4s var(--boing) both}
+
+/* ================= Final ================= */
+.podium{display:flex;align-items:flex-end;justify-content:center;gap:10px;height:clamp(180px,34vh,280px)}
+.pod{width:30%;max-width:130px;display:flex;flex-direction:column;align-items:center;gap:6px;height:100%;justify-content:flex-end}
+.pod .av{width:clamp(44px,8vh,60px);height:clamp(44px,8vh,60px);animation:pop .5s var(--d) var(--boing) both}
+.pod .nm{font-weight:900;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pod .blk{width:100%;border-radius:16px 16px 0 0;display:flex;flex-direction:column;align-items:center;padding-top:10px;color:#fff;font:900 24px/1 var(--f);animation:grow .7s var(--d) var(--boing) both;transform-origin:bottom}
+.pod .blk small{font:800 13px var(--f);opacity:.85;margin-top:4px}
+.pod:nth-child(2) .blk{height:62%;background:var(--yellow);box-shadow:inset 0 -6px 0 var(--yellow-d)}
+.pod:nth-child(1) .blk{height:42%;background:var(--purple);box-shadow:inset 0 -6px 0 var(--purple-d)}
+.pod:nth-child(3) .blk{height:28%;background:var(--pink);box-shadow:inset 0 -6px 0 var(--pink-d)}
+
+/* ================= Misc ================= */
+.toast{position:fixed;left:50%;bottom:96px;transform:translate(-50%,10px);z-index:40;background:var(--ink);color:#fff;padding:12px 18px;border-radius:14px;font:800 15px var(--f);opacity:0;pointer-events:none;transition:all .25s var(--ease);max-width:calc(100% - 40px);text-align:center}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+dialog{border:none;border-radius:24px;padding:24px;width:min(360px,calc(100% - 32px));background:#fff;color:var(--ink);text-align:center;box-shadow:0 40px 80px -24px rgba(43,42,90,.45)}
+dialog::backdrop{background:rgba(43,42,90,.35)}
+dialog[open]{animation:pop .3s var(--boing) both}
+dialog h2{margin:8px 0 20px;font:900 22px var(--f)}
+dialog .critter{width:72px;margin:0 auto}
+dialog .row{display:flex;gap:10px}
+.confetti{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:20}
+.confetti i{position:absolute;top:-20px;width:10px;height:18px;border-radius:5px;animation:fall linear forwards}
+.confetti i:nth-child(3n){border-radius:50%;height:10px}
+
+/* ================= Boot ================= */
+#boot{position:fixed;inset:0;z-index:50;background:var(--bg);display:grid;place-items:center;animation:out .35s 2.4s forwards}
+#boot.done{animation:out .3s forwards}
+#boot .critter{width:110px;margin:0 auto 12px;animation:bootHop .8s var(--boing) both}
+#boot .logo{height:56px;margin:0 auto;animation:rise .5s .45s var(--ease) both}
+
+/* ================= Motion ================= */
+@keyframes rise{from{opacity:0;transform:translateY(12px)}}
+@keyframes pop{from{opacity:0;transform:scale(.6)}}
+@keyframes drop{from{opacity:0;transform:translateY(-24px)}}
+@keyframes flip{from{opacity:0;transform:perspective(300px) rotateX(90deg)}}
+@keyframes fallIn{from{opacity:0;transform:translate(-50%,-160px)}}
+@keyframes jump{50%{transform:translateY(-14px)}}
+@keyframes thunk{from{transform:scale(1.5)}}
+@keyframes bob{50%{transform:translateY(-5px)}}
+@keyframes float{50%{transform:translateY(-8px) rotate(8deg)}}
+@keyframes wobble{25%{transform:rotate(-6deg)}75%{transform:rotate(6deg)}}
+@keyframes blink{0%,93%,100%{transform:scaleY(1)}96%{transform:scaleY(.1)}}
+@keyframes bang{0%,100%{transform:none}45%{transform:rotate(-40deg)}75%{transform:rotate(8deg)}}
+@keyframes peek{0%,80%,100%{transform:none}86%{transform:translateY(-3px) rotate(-8deg)}92%{transform:translateY(-3px) rotate(8deg)}}
+@keyframes bootHop{0%{opacity:0;transform:translateY(60px) scaleY(.7)}60%{opacity:1;transform:translateY(-12px) scaleY(1.05)}100%{transform:none}}
+@keyframes grow{from{transform:scaleY(0)}}
+@keyframes out{to{opacity:0;visibility:hidden}}
+@keyframes fall{to{transform:translate(var(--dx),110vh) rotate(var(--rot))}}
+@keyframes shake{25%,75%{transform:translateX(-6px)}50%{transform:translateX(6px)}}
+.shake{animation:shake .3s!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-delay:0ms!important;animation-iteration-count:1!important;transition:none!important}}
+@media (max-height:640px){.hero .critter{width:96px}.app{grid-template-rows:52px 1fr auto}footer{padding:8px 0 12px}.btn,.field,.round-btn{height:50px}.bubble{margin-bottom:10px}.hero{height:120px}}
+</style>
+</head>
+<body>
+<div id="boot" aria-hidden="true"><div id="bootArt"></div></div>
+<div class="app">
+  <header id="hdr"></header>
+  <main id="main" aria-live="polite"></main>
+  <footer id="foot"></footer>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<div class="offline" id="offline" hidden>Reconnecting…</div>
+<dialog id="leaveDlg" aria-label="Leave room">
+  <div id="leaveArt"></div>
+  <h2>Leave this room?</h2>
+  <div class="row"><button class="btn alt" type="button" data-act="stay">Stay</button><button class="btn" type="button" data-act="leaveYes">Leave</button></div>
+</dialog>
+
+<script>
+'use strict';
+/* =================================================================
+   bid · client
+   1. Art (critters, logo, icons)   2. Network (API + polling)
+   3. Screens                       4. Reveal animation
+   5. Events + boot
+   ================================================================= */
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const RM = () => matchMedia('(prefers-reduced-motion:reduce)').matches;
+const rand = a => a[Math.random() * a.length | 0];
+
+/* ================= 1. Art ================= */
+// Player colors [body, shade]. Index 0 is the host critter's purple.
+const PAL = [['#6C70B8', '#4D519A'], ['#E46A7A', '#BF4A5B'], ['#F2B94B', '#CF962A'], ['#5DB37E', '#3F9160'], ['#5AB4DB', '#3A92B9'],
+  ['#F08D5B', '#CF6E3D'], ['#A77BD1', '#865AB0'], ['#EF8DB5', '#CC6B93'], ['#3FB8AF', '#27978F'], ['#8C96A8', '#6B7587']];
+const INK = '#2B2A5A';
+const BODY = 'M60 18c10 0 18 2 24 5l6-14c1.5-3.5 6-3.5 7 0l4 22c6 9 9 21 9 35 0 28-20 46-50 46S10 94 10 66c0-14 3-26 9-35l4-22c1-3.5 5.5-3.5 7 0l6 14c6-3 14-5 24-5z';
+
+function critter({ c = 0, mood = 'idle', arms = 'down', gavel = false, shadow = true, cls = '' } = {}) {
+  const [fill, dark] = PAL[c % PAL.length];
+  const eyes = {
+    idle: `<g class="eyes"><circle cx="45" cy="58" r="9.5" fill="#fff"/><circle cx="75" cy="58" r="9.5" fill="#fff"/><circle cx="46.5" cy="59" r="5.2" fill="${INK}"/><circle cx="76.5" cy="59" r="5.2" fill="${INK}"/><circle cx="48" cy="57" r="1.6" fill="#fff"/><circle cx="78" cy="57" r="1.6" fill="#fff"/></g>`,
+    think: `<g class="eyes"><circle cx="45" cy="58" r="9.5" fill="#fff"/><circle cx="75" cy="58" r="9.5" fill="#fff"/><circle cx="48" cy="54.5" r="5" fill="${INK}"/><circle cx="78" cy="54.5" r="5" fill="${INK}"/></g>`,
+    happy: `<path d="M36 61q9-11 18 0M66 61q9-11 18 0" fill="none" stroke="${dark}" stroke-width="5.5" stroke-linecap="round"/>`,
+    shock: `<circle cx="45" cy="57" r="11" fill="#fff"/><circle cx="75" cy="57" r="11" fill="#fff"/><circle cx="45" cy="57" r="3.6" fill="${INK}"/><circle cx="75" cy="57" r="3.6" fill="${INK}"/>`,
+  }[mood];
+  const nose = `<ellipse cx="60" cy="68" rx="3.4" ry="2.3" fill="${INK}"/>`;
+  const mouth = {
+    idle: `<path d="M55 74q5 4.5 10 0" fill="none" stroke="${INK}" stroke-width="2.8" stroke-linecap="round"/>`,
+    think: `<path d="M56 76q4-2 9 0" fill="none" stroke="${INK}" stroke-width="2.8" stroke-linecap="round"/>`,
+    happy: `<path d="M41 73q19 26 38 0z" fill="#fff"/><path d="M53 74.5l1.5 9M67 74.5l-1.5 9" stroke="#DCDAEC" stroke-width="2"/>`,
+    shock: `<ellipse cx="60" cy="81" rx="5.5" ry="7" fill="${INK}"/>`,
+  }[mood];
+  const armsSvg = arms === 'up'
+    ? `<ellipse cx="11" cy="50" rx="7.5" ry="13" transform="rotate(-38 11 50)" fill="${fill}"/><ellipse cx="109" cy="50" rx="7.5" ry="13" transform="rotate(38 109 50)" fill="${fill}"/>`
+    : `<ellipse cx="13" cy="76" rx="7.5" ry="12" transform="rotate(28 13 76)" fill="${fill}"/><ellipse cx="107" cy="76" rx="7.5" ry="12" transform="rotate(-28 107 76)" fill="${fill}"/>`;
+  const gav = gavel ? `<g class="gav"><g transform="rotate(-24 104 70)"><rect x="101.5" y="30" width="6" height="40" rx="3" fill="#8A5A1E"/><rect x="89" y="20" width="31" height="15" rx="6" fill="#C98A3E"/><rect x="89" y="25" width="31" height="4" fill="#A86E2A"/></g></g>` : '';
+  return `<svg class="critter ${cls}" viewBox="0 0 124 124" aria-hidden="true">
+    ${shadow ? `<ellipse cx="60" cy="118" rx="40" ry="5" fill="${INK}" opacity=".08"/>` : ''}
+    <path d="M86 106c10-11 27-13 31-5 3 7-10 13-27 13z" fill="${dark}"/>
+    ${gav}${armsSvg}
+    <path d="${BODY}" fill="${fill}"/>
+    <ellipse cx="40" cy="110" rx="13" ry="5.5" fill="${dark}"/><ellipse cx="80" cy="110" rx="13" ry="5.5" fill="${dark}"/>
+    ${eyes}${nose}${mouth}
+  </svg>`;
+}
+const faceOf = id => ['idle', 'happy', 'idle', 'think'][[...String(id)].reduce((a, ch) => a + ch.charCodeAt(0), 0) % 4];
+const av = p => `<span class="av">${critter({ c: p.c, mood: faceOf(p.id), shadow: false })}</span>`;
+
+const LOGO = `<svg class="logo" viewBox="0 0 132 70" role="img" aria-label="bid">
+  <g fill="none" stroke="${INK}" stroke-width="13" stroke-linecap="round"><path d="M14 9v50"/><circle cx="33" cy="43" r="16"/><path d="M67 37v22"/><circle cx="99" cy="43" r="16"/><path d="M118 9v50"/></g>
+  <g class="peek"><g transform="translate(54 -2) scale(.22)"><path d="${BODY}" fill="#6C70B8"/><circle cx="45" cy="60" r="11" fill="#fff"/><circle cx="75" cy="60" r="11" fill="#fff"/><circle cx="47" cy="61" r="6" fill="${INK}"/><circle cx="77" cy="61" r="6" fill="${INK}"/></g></g>
+</svg>`;
+
+const ORBS = [
+  [`<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="#F6CF57"/><circle cx="12" cy="12" r="6.5" fill="none" stroke="#D9A93A" stroke-width="2"/></svg>`, '6%', '58%', 0],
+  [`<svg viewBox="0 0 24 24"><path d="M12 2l2.8 6 6.6.8-4.9 4.5 1.3 6.5L12 16.6 6.2 19.8l1.3-6.5L2.6 8.8 9.2 8z" fill="#8FD3EA" stroke="#8FD3EA" stroke-width="2" stroke-linejoin="round"/></svg>`, '16%', '12%', .3],
+  [`<svg viewBox="0 0 24 24"><path d="M3 11V4a1 1 0 0 1 1-1h7l10 10-8 8z" fill="#EF8DB5"/><circle cx="7.5" cy="7.5" r="2" fill="#fff"/></svg>`, '78%', '6%', .6],
+  [`<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7" fill="#E05A6A"/></svg>`, '88%', '50%', .9],
+  [`<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="6" fill="#6AAE5A"/></svg>`, '2%', '28%', 1.2],
+  [`<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="#F6CF57"/><circle cx="12" cy="12" r="6.5" fill="none" stroke="#D9A93A" stroke-width="2"/></svg>`, '86%', '78%', 1.5],
+  [`<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="5" fill="#8FD3EA"/></svg>`, '50%', '-2%', 1.8],
+];
+const orbs = () => ORBS.map(([s, l, t, d]) => `<span class="orb" style="left:${l};top:${t};animation-delay:${d}s,${d * .3}s">${s}</span>`).join('');
+
+const svgI = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg>`;
+const IC = { x: 'M6 6l12 12M18 6L6 18', plus: 'M12 5v14M5 12h14', minus: 'M5 12h14', check: 'M5 12.5l4.5 4.5L19 7.5', share: 'M12 3v12M7 8l5-5 5 5M5 14v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5' };
+const CROWN = `<svg class="crown" viewBox="0 0 24 24"><path d="M3 8l4.5 4L12 5l4.5 7L21 8l-2 11H5z" fill="currentColor" stroke="#2B2A5A" stroke-width="1.6" stroke-linejoin="round"/></svg>`;
+const COIN = `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="#F6CF57"/><circle cx="12" cy="12" r="6.5" fill="none" stroke="#D9A93A" stroke-width="2"/></svg>`;
+
+/* ================= Sound (tiny, procedural) ================= */
+let ac;
+function tone(f, d = .12, delay = 0, type = 'sine', vol = .12, to) {
+  try {
+    ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === 'suspended') ac.resume();
+    const t = ac.currentTime + delay, o = ac.createOscillator(), g = ac.createGain();
+    o.type = type; o.frequency.setValueAtTime(f, t); if (to) o.frequency.exponentialRampToValueAtTime(to, t + d);
+    g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + .01); g.gain.exponentialRampToValueAtTime(.0001, t + d);
+    o.connect(g).connect(ac.destination); o.start(t); o.stop(t + d + .03);
+  } catch (e) {}
+}
+const sfx = {
+  tap: () => tone(620, .06, 0, 'sine', .07), tick: () => tone(1400, .02, 0, 'square', .015),
+  lock: () => { tone(392, .1, 0, 'triangle'); tone(784, .14, .07, 'triangle'); },
+  drop: i => tone(300 + i * 55, .08, 0, 'triangle', .09),
+  drum: n => { for (let i = 0; i < n; i++) tone(90 + Math.random() * 30, .05, i * .07, 'triangle', .1 + i / n * .1); },
+  thunk: () => { tone(160, .25, 0, 'sine', .3, 50); },
+  win: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, .3, .1 + i * .08)),
+  bust: () => tone(400, .5, 0, 'sawtooth', .04, 120),
+  join: () => { tone(660, .08); tone(880, .1, .06); },
+};
+
+/* ================= 2. Network ================= */
+let me = null; try { me = JSON.parse(localStorage.getItem('bid:me')); } catch (e) {}
+let V = null, seq = 0, applied = 0, pollT = null, fails = 0;
+const saveMe = () => { try { me ? localStorage.setItem('bid:me', JSON.stringify(me)) : localStorage.removeItem('bid:me'); } catch (e) {} };
+const urlCode = (location.pathname.match(/^\/([A-Za-z]{4})\/?$/) || [])[1]?.toUpperCase() || new URLSearchParams(location.search).get('r')?.toUpperCase() || '';
+
+async function api(action, extra = {}) {
+  const my = ++seq, body = { action, ...extra };
+  if (me && action !== 'create') { body.code = body.code || me.code; if (action !== 'join' || body.code === me.code) { body.id = me.id; body.token = me.token; } }
+  let r, j;
+  try {
+    r = await fetch('/api/room', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    j = await r.json();
+  } catch (e) { throw Object.assign(new Error('Connection problem. Try again.'), { net: true }); }
+  if (!r.ok) throw Object.assign(new Error(j.error || 'Something went wrong.'), { status: r.status });
+  if (j.you) { me = { code: j.view.code, id: j.you.id, token: j.you.token }; saveMe(); history.replaceState(null, '', '/' + me.code); }
+  if (j.view && my > applied) {
+    applied = my;
+    const before = V; V = j.view;
+    if (before && V.players.length > before.players.length) sfx.join();
+    render();
+  }
+  return j;
+}
+function schedule(ms) { clearTimeout(pollT); pollT = setTimeout(tick, ms); }
+async function tick() {
+  if (!me) return;
+  try { await api('state'); fails = 0; $('#offline').hidden = true; }
+  catch (e) {
+    if (e.status === 404) return gone();
+    if (++fails > 2) $('#offline').hidden = false;
+  }
+  schedule(document.hidden ? 5000 : 1000);
+}
+function gone() { me = null; V = null; saveMe(); history.replaceState(null, '', '/'); toast('That room has closed.'); render(); }
+document.addEventListener('visibilitychange', () => { if (!document.hidden && me) schedule(0); });
+
+/* ================= 3. Screens ================= */
+const isHost = () => V && V.host === V.me;
+const P = id => V.players.find(p => p.id === id);
+const hostName = () => esc((P(V.host) || {}).name || 'the host');
+const nice = x => { const e = Math.pow(10, Math.floor(Math.log10(x))), f = x / e; return (f < 1.5 ? 1 : f < 3.5 ? 2 : f < 7.5 ? 5 : 10) * e; };
+const stepOf = q => Math.max(1, nice((q.max - q.min) / 300));
+const fmt = (n, q) => q && q.year ? String(Math.round(n)) : Math.round(n).toLocaleString('en-US');
+let draft = { k: '', v: 0 };
+
+function header(kind) {
+  if (kind === 'home') return { cls: 'center', html: `<div class="hmid"></div>` };
+  const x = `<button class="x" type="button" data-act="leave" aria-label="Leave room">${svgI(IC.x)}</button>`;
+  if (V.phase === 'play') {
+    const prog = (V.round + (V.revealed ? 1 : 0)) / V.rounds;
+    return { html: `${x}<div class="bar" role="progressbar" aria-label="Game progress" aria-valuenow="${Math.round(prog * 100)}" aria-valuemin="0" aria-valuemax="100"><i style="width:${prog * 100}%"></i></div><span class="chip round">${COIN}${V.round + 1}/${V.rounds}</span>` };
+  }
+  return { html: `${x}<div class="hmid">${LOGO}</div><button class="chip" type="button" data-act="share" aria-label="Share room code">${V.code}</button>` };
+}
+
+const SCREENS = {
+  home() {
+    const name = localStorage.getItem('bid:name') || '', pre = urlCode;
+    return {
+      key: 'home', hdr: 'home',
+      main: `<div class="hero">${orbs()}${critter({ mood: 'happy', arms: 'up', cls: 'bob' })}</div>
+        <div>${LOGO.replace('class="logo"', 'class="logo logo-big"')}</div>
+        <p class="lede">Guess the number. Don't go over.</p>
+        <form class="homeform" id="homeForm" novalidate autocomplete="off">
+          <label class="sr" for="nm">Your name</label>
+          <input class="field" id="nm" maxlength="12" placeholder="Your name" value="${esc(name)}" autocomplete="nickname" enterkeyhint="go">
+          <div class="joinrow"><label class="sr" for="code">Room code</label>
+            <input class="field" id="code" maxlength="4" placeholder="Room code" value="${esc(pre)}" autocapitalize="characters" spellcheck="false" enterkeyhint="go">
+            <button class="btn ${pre ? '' : 'alt'}" type="submit" data-act="join">Join</button></div>
+          <p class="err" id="err" role="alert"></p>
+        </form>`,
+      foot: pre ? `<button class="link" type="button" data-act="create">Create a new room instead</button>`
+        : `<button class="btn" type="button" data-act="create">Create a room</button>`,
+    };
+  },
+  lobby() {
+    const n = V.players.length, h = isHost();
+    return {
+      key: `lobby|${h}|${V.host}|${V.players.map(p => p.id + p.name + +p.active).join(',')}`,
+      main: `<div class="host">${critter({ mood: h ? 'happy' : 'idle', gavel: true })}<div class="bubble">${h ? 'Share the code. Start when everyone is in.' : `Waiting for <b>${hostName()}</b> to start.`}</div></div>
+        <button class="codebox" type="button" data-act="share" aria-label="Share room code ${V.code}">
+          <span class="tiles" aria-hidden="true">${[...V.code].map((ch, i) => `<b style="--i:${i}">${ch}</b>`).join('')}</span>
+          <span class="share">${svgI(IC.share)}Share invite</span></button>
+        <div class="people">${V.players.map((p, i) => `<span class="person ${p.active ? '' : 'away'}" style="animation-delay:${i * 50}ms">${p.id === V.host ? CROWN : ''}${av(p)}${esc(p.name)}${p.id === V.me ? ' <small>you</small>' : ''}</span>`).join('')}</div>`,
+      foot: h ? `<button class="btn" type="button" data-act="start" ${n < 2 ? 'disabled' : ''}>${n < 2 ? 'Waiting for players' : `Start with ${n}`}</button>`
+        : `<button class="btn" type="button" disabled>Waiting for the host</button>`,
+    };
+  },
+  bid() {
+    const q = V.q, st = stepOf(q), k = `${V.game}|${V.round}`;
+    if (draft.k !== k) draft = { k, v: Math.round((q.min + (q.max - q.min) / 2) / st) * st };
+    const pct = ((draft.v - q.min) / (q.max - q.min) * 100).toFixed(2);
+    return {
+      key: `bid|${k}`,
+      main: `<div class="host">${critter({ mood: 'think' })}<div class="bubble">${esc(q.text)}</div></div>
+        <div><div class="amount"><label class="sr" for="amt">Your bid</label><input id="amt" inputmode="numeric" autocomplete="off" value="${fmt(draft.v, q)}"></div>${q.unit ? `<div class="unit">${esc(q.unit)}</div>` : ''}</div>
+        <div class="dial">
+          <button class="round-btn" type="button" data-act="dec" aria-label="Lower">${svgI(IC.minus)}</button>
+          <div class="thermo"><span class="bulb"></span><input type="range" id="rng" min="${q.min}" max="${q.max}" step="${st}" value="${draft.v}" style="--p:${pct}%" aria-label="Bid slider"></div>
+          <button class="round-btn" type="button" data-act="inc" aria-label="Higher">${svgI(IC.plus)}</button>
+        </div>
+        <p class="status" id="status">${statusText()}</p>`,
+      foot: `<button class="btn" type="button" data-act="lock">Lock bid</button>`,
+      patch() { const s = $('#status'); if (s) s.textContent = statusText(); },
+    };
+  },
+  wait() {
+    const missing = V.players.filter(p => p.active && !p.bid).length;
+    const foot = () => isHost() && missing ? `<button class="btn alt" type="button" data-act="reveal">Reveal now</button>`
+      : `<button class="btn" type="button" disabled>Waiting for ${missing || 'the reveal'}${missing ? ' more' : ''}</button>`;
+    return {
+      key: `wait|${V.game}|${V.round}|${isHost()}`,
+      main: `<div class="host">${critter({ mood: 'happy', cls: 'bob' })}<div class="bubble">Locked in at <b>${fmt(V.myBid, V.q)}</b>. No take-backs.</div></div>
+        <div class="who" id="who">${whoHTML()}</div>`,
+      foot: foot(),
+      patch() { $('#who').innerHTML = whoHTML(); const f = foot(); if ($('#foot').dataset.h !== f) { $('#foot').innerHTML = f; $('#foot').dataset.h = f; } },
+    };
+  },
+  reveal() {
+    const done = seenReveal.has(`${V.code}|${V.game}|${V.round}`);
+    const last = V.round + 1 >= V.rounds;
+    return {
+      key: `rev|${V.game}|${V.round}|${isHost()}`,
+      main: revealHTML(done),
+      foot: isHost() ? `<button class="btn" type="button" data-act="next" id="nextBtn" ${done ? '' : 'disabled'}>${last ? 'See who won' : 'Next question'}</button>`
+        : `<button class="btn" type="button" disabled id="nextBtn">${last ? 'Final scores next' : 'Next question soon'}</button>`,
+      after() { fitStage(); if (!done) playReveal(); },
+    };
+  },
+  final() {
+    const r = [...V.players].sort((a, b) => b.score - a.score), top = r[0], tie = r[1] && r[1].score === top.score;
+    const pod = [r[1], r[0], r[2]];
+    return {
+      key: `final|${V.game}|${isHost()}`,
+      main: `<div class="host">${critter({ mood: 'happy', arms: 'up', gavel: true, cls: 'bang' })}<div class="bubble">${tie ? "It's a tie at the top!" : `Sold! <b>${esc(top.name)}</b> wins.`}</div></div>
+        <div class="podium">${pod.map((p, i) => p ? `<div class="pod">${av(p)}<span class="nm">${esc(p.name)}</span><div class="blk" style="--d:${[300, 600, 0][i]}ms">${p.score}<small>pts</small></div></div>` : '<div class="pod"></div>').join('')}</div>
+        ${r.length > 3 ? `<div class="scores">${r.slice(3).map(p => `<span class="sc">${av(p)}${p.score}</span>`).join('')}</div>` : ''}`,
+      foot: isHost() ? `<button class="btn" type="button" data-act="start">Play again</button>`
+        : `<button class="btn" type="button" disabled>Waiting for ${hostName()}</button>`,
+      after() { confetti(); },
+    };
+  },
+};
+function statusText() { const n = V.players.filter(p => p.active).length, b = V.players.filter(p => p.bid).length; return b ? `${b} of ${n} locked in` : 'Nobody has locked in yet'; }
+function whoHTML() {
+  return V.players.filter(p => p.active || p.bid).map(p => `<div class="w ${p.bid ? 'done' : 'wait'}">${av(p)}${p.bid ? `<span class="ok">${svgI(IC.check)}</span>` : ''}<span>${esc(p.name)}</span></div>`).join('');
+}
+function scoresHTML(withGain) {
+  return [...V.players].sort((a, b) => b.score - a.score).map(p =>
+    `<span class="sc">${av(p)}${withGain ? p.score : p.score - p.gain}${withGain && p.gain ? `<em>+${p.gain}</em>` : ''}</span>`).join('');
+}
+
+function current() {
+  if (!me || !V) return SCREENS.home();
+  if (V.phase === 'lobby') return SCREENS.lobby();
+  if (V.phase === 'final') return SCREENS.final();
+  if (!V.revealed) return V.myBid == null ? SCREENS.bid() : SCREENS.wait();
+  return SCREENS.reveal();
+}
+let lastKey = '';
+function render() {
+  const s = current();
+  if (s.key === lastKey) { s.patch && s.patch(); updateHeader(s); return; }
+  const sameKind = lastKey.split('|')[0] === s.key.split('|')[0];
+  lastKey = s.key; clearTimers();
+  updateHeader(s, true);
+  const m = $('#main'), f = $('#foot');
+  m.classList.toggle('still', sameKind); f.classList.toggle('still', sameKind);
+  m.innerHTML = s.main; f.innerHTML = s.foot; f.dataset.h = s.foot;
+  if (s.key === 'home' && matchMedia('(hover:hover)').matches) { const n = $('#nm'); (n.value ? $('#code').value ? n : $('#code') : n).focus({ preventScroll: true }); }
+  s.after && s.after();
+}
+let hdrKey = '';
+function updateHeader(s, force) {
+  const h = header(s.hdr); const k = (h.cls || '') + h.html;
+  if (k === hdrKey && !force) return; if (k === hdrKey) return;
+  hdrKey = k; const el = $('#hdr'); el.className = h.cls || ''; el.innerHTML = h.html;
+  if (s.hdr === 'home') el.querySelector('.hmid').innerHTML = '';
+}
+
+/* ================= 4. Reveal ================= */
+const seenReveal = new Set(JSON.parse(sessionStorage.getItem('bid:rev') || '[]'));
+const markSeen = () => { seenReveal.add(`${V.code}|${V.game}|${V.round}`); try { sessionStorage.setItem('bid:rev', JSON.stringify([...seenReveal].slice(-30))); } catch (e) {} };
+let timers = []; const later = (fn, ms) => timers.push(setTimeout(fn, ms)); const clearTimers = () => { timers.forEach(clearTimeout); timers = []; };
+
+function revealHTML(done) {
+  const q = V.q, R = V.result, bids = [...R.bids].sort((a, b) => a.v - b.v);
+  const vals = bids.map(b => b.v).concat(R.answer);
+  let lo = Math.min(...vals), hi = Math.max(...vals);
+  const span = Math.max(hi - lo, stepOf(q) * 6); lo = Math.max(q.min, lo - span * .12); hi = hi + span * .12;
+  const X = v => (v - lo) / (hi - lo) * 100;
+  const W = Math.max(240, ($('#main').clientWidth || 340) - 24), gap = 64 / W * 100, lanes = [], lane = {};
+  bids.forEach(b => { const x = X(b.v); let l = lanes.findIndex(e => e < x - gap); if (l < 0) { l = lanes.length; lanes.push(-1e9); } lanes[l] = x; lane[b.id] = l; });
+  const tstep = nice((hi - lo) / 4), ticks = [];
+  for (let t = Math.ceil(lo / tstep) * tstep; t <= hi; t += tstep) ticks.push(t);
+  const ax = X(R.answer), side = ax < 18 ? 'l' : ax > 82 ? 'r' : '';
+  const quip = R.winners.length ? (R.exact ? `Exact bid! <b>${names(R.winners)}</b> nailed it.` : rand([`Sold to <b>${names(R.winners)}</b>!`, `<b>${names(R.winners)}</b> takes it!`, `Going once, going twice… <b>${names(R.winners)}</b>!`]))
+    : rand(['Everyone went over. Nobody wins!', 'All busted. Bold, but no.']);
+  revealHTML.quip = quip;
+  return `<div class="host">${critter({ mood: done ? (R.winners.length ? 'happy' : 'shock') : 'think', gavel: true, cls: done && R.winners.length ? '' : '' })}<div class="bubble sm" id="quip">${done ? quip : esc(q.text)}</div></div>
+    <div class="stage" id="stage" data-lanes="${Math.max(1, lanes.length)}">
+      <div class="over ${done ? 'on' : ''}" style="left:${ax}%"></div>
+      <div class="axis"></div>
+      ${ticks.map(t => `<span class="tick" style="left:${X(t)}%">${fmt(t, q)}</span>`).join('')}
+      ${bids.map((b, i) => {
+        const cls = done ? (b.v > R.answer ? 'bust' : R.winners.includes(b.id) ? 'win' : '') : '';
+        return `<div class="tok ${cls}" data-id="${b.id}" data-v="${b.v}" style="--x:${X(b.v)}%;--lane:${lane[b.id]};--d:${done ? 0 : i * 140}ms"><span class="val">${fmt(b.v, q)}</span>${av(b)}</div>`;
+      }).join('')}
+      <div class="flag ${side} ${done ? 'land' : ''}" id="flag" style="left:${done ? ax : 0}%;${done ? '' : 'opacity:0'}" data-x="${ax}"><span class="lab">${fmt(R.answer, q)}${q.unit && !q.year ? ' ' + esc(q.unit) : ''}</span><span class="pole"></span></div>
+    </div>
+    <div class="scores" id="scores">${scoresHTML(done)}</div>`;
+}
+const names = ids => ids.map(id => esc((V.result.bids.find(b => b.id === id) || {}).name || '?')).join(' and ');
+function fitStage() {
+  const m = $('#main'), st = $('#stage'); if (!st) return;
+  const used = [...m.children].filter(e => e !== st).reduce((a, e) => a + e.offsetHeight, 0);
+  const gap = parseFloat(getComputedStyle(m).rowGap) || 16;
+  const free = m.clientHeight - used - gap * 2 - 12, n = +st.dataset.lanes;
+  const h = Math.max(150, Math.min(free, 100 + n * 60)), lh = Math.max(28, Math.min(60, (h - 96) / n));
+  st.style.setProperty('--h', h + 'px'); st.style.setProperty('--lh', lh + 'px');
+}
+function playReveal() {
+  const n = V.result.bids.length, fast = RM(), R = V.result, q = V.q;
+  for (let i = 0; i < n; i++) later(() => sfx.drop(i), fast ? 0 : i * 140 + 250);
+  const t1 = fast ? 0 : n * 140 + 700;
+  later(() => {
+    const f = $('#flag'); if (!f) return; f.style.opacity = 1; sfx.drum(fast ? 1 : 24);
+    requestAnimationFrame(() => requestAnimationFrame(() => { f.style.left = f.dataset.x + '%'; }));
+  }, t1);
+  later(() => {
+    markSeen();
+    $('#flag').classList.add('land'); $('.over').classList.add('on'); sfx.thunk();
+    document.querySelectorAll('.tok').forEach(el => { const v = +el.dataset.v; if (v > R.answer) el.classList.add('bust'); else if (R.winners.includes(el.dataset.id)) el.classList.add('win'); });
+    const host = $('.host .critter'); host.outerHTML = critter({ mood: R.winners.length ? 'happy' : 'shock', gavel: true, cls: R.winners.length ? 'bang' : 'wobble' });
+    $('#quip').innerHTML = revealHTML.quip; $('#scores').innerHTML = scoresHTML(true);
+    later(() => R.winners.length ? sfx.win() : sfx.bust(), 250);
+    if (isHost()) { const b = $('#nextBtn'); if (b) b.disabled = false; }
+  }, t1 + (fast ? 0 : 1900));
+}
+function confetti() {
+  if (RM()) return; sfx.win();
+  const box = document.createElement('div'); box.className = 'confetti';
+  const cols = ['#6C70B8', '#F6CF57', '#EF8DB5', '#8FD3EA', '#6AAE5A', '#E05A6A'];
+  for (let i = 0; i < 60; i++) { const c = document.createElement('i'); c.style.cssText = `left:${Math.random() * 100}%;background:${cols[i % 6]};animation-duration:${2 + Math.random() * 2}s;animation-delay:${Math.random() * .6}s;--dx:${Math.random() * 160 - 80}px;--rot:${Math.random() * 720 - 360}deg`; box.appendChild(c); }
+  document.body.appendChild(box); setTimeout(() => box.remove(), 4800);
+}
+
+/* ================= 5. Events ================= */
+function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), 2600); }
+function shake(el) { if (!el) return; el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake'); }
+async function busy(btn, fn) {
+  if (btn) btn.classList.add('busy');
+  try { await fn(); } catch (e) { if (e.status === 404 && me && V) return gone(); const err = $('#err'); if (err) { err.textContent = e.message; } else toast(e.message); }
+  finally { if (btn && btn.isConnected) btn.classList.remove('busy'); }
+}
+function setBid(v, from) {
+  const q = V.q; v = Math.min(q.max, Math.max(q.min, v)); draft.v = v;
+  const r = $('#rng'), a = $('#amt'); if (!r) return;
+  if (from !== 'rng') r.value = v; r.style.setProperty('--p', ((v - q.min) / (q.max - q.min) * 100).toFixed(2) + '%');
+  if (from !== 'amt') a.value = fmt(v, q);
+}
+function homeVals() {
+  const name = $('#nm').value.trim(), code = $('#code').value.toUpperCase().replace(/[^A-Z]/g, '');
+  if (name) try { localStorage.setItem('bid:name', name); } catch (e) {}
+  return { name, code };
+}
+const ACT = {
+  create: btn => { const { name } = homeVals(); if (!name) { $('#err').textContent = 'Add your name first.'; return shake($('#nm')); }
+    busy(btn, async () => { await api('create', { name }); schedule(1000); }); },
+  join: btn => { const { name, code } = homeVals();
+    if (!name) { $('#err').textContent = 'Add your name first.'; return shake($('#nm')); }
+    if (code.length !== 4) { $('#err').textContent = 'Room codes are 4 letters.'; return shake($('#code')); }
+    busy(btn, async () => { await api('join', { name, code }); schedule(1000); }); },
+  share: async () => {
+    const url = location.origin + '/' + V.code;
+    if (navigator.share) { try { await navigator.share({ title: 'bid', text: `Join my bid room: ${V.code}`, url }); return; } catch (e) { if (e.name === 'AbortError') return; } }
+    try { await navigator.clipboard.writeText(url); toast('Invite link copied'); } catch (e) { toast(url); }
+  },
+  start: btn => busy(btn, () => api('start')),
+  dec: () => { setBid(draft.v - stepOf(V.q)); sfx.tick(); },
+  inc: () => { setBid(draft.v + stepOf(V.q)); sfx.tick(); },
+  lock: btn => { sfx.lock(); busy(btn, () => api('bid', { value: draft.v, game: V.game, round: V.round })); },
+  reveal: btn => busy(btn, () => api('reveal')),
+  next: btn => busy(btn, () => api('next', { game: V.game, round: V.round })),
+  leave: () => { $('#leaveArt').innerHTML = critter({ mood: 'shock' }); $('#leaveDlg').showModal(); },
+  stay: () => $('#leaveDlg').close(),
+  leaveYes: async () => { $('#leaveDlg').close(); const m = me; me = null; V = null; saveMe(); clearTimeout(pollT); history.replaceState(null, '', '/'); render();
+    try { await fetch('/api/room', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'leave', ...m }) }); } catch (e) {} },
+};
+document.addEventListener('click', e => { const t = e.target.closest('[data-act]'); if (!t || t.disabled) return; if (t.type === 'submit') return; e.preventDefault(); ACT[t.dataset.act] && ACT[t.dataset.act](t); });
+document.addEventListener('submit', e => { e.preventDefault(); if (e.target.id === 'homeForm') ACT.join(e.target.querySelector('[data-act=join]')); });
+let lastTick = 0;
+document.addEventListener('input', e => {
+  if (e.target.id === 'rng') { setBid(+e.target.value, 'rng'); if (performance.now() - lastTick > 40) { sfx.tick(); lastTick = performance.now(); } }
+  if (e.target.id === 'amt') { const d = e.target.value.replace(/[^0-9]/g, '').slice(0, 6); e.target.value = d; if (d) setBid(+d, 'amt'); }
+  if (e.target.id === 'code') { e.target.value = e.target.value.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4); }
+  if (e.target.id === 'nm' || e.target.id === 'code') { const er = $('#err'); if (er) er.textContent = ''; }
+});
+document.addEventListener('focusout', e => { if (e.target.id === 'amt' && V && V.q) setBid(draft.v); });
+document.addEventListener('keydown', e => { if (e.target.id === 'amt' && e.key === 'Enter') { e.preventDefault(); e.target.blur(); } });
+$('#leaveDlg').addEventListener('click', e => { if (e.target.id === 'leaveDlg') e.target.close(); });
+let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(fitStage, 150); });
+
+/* ================= Boot ================= */
+$('#bootArt').innerHTML = critter({ mood: 'happy', arms: 'up' }) + LOGO;
+(async () => {
+  if (me && (!urlCode || urlCode === me.code)) {
+    try { await api('state'); schedule(1000); } catch (e) { if (e.status === 404) { me = null; saveMe(); } render(); if (e.net) schedule(2000); }
+  } else render();
+  const boot = $('#boot'); setTimeout(() => boot.classList.add('done'), RM() ? 0 : 900);
+  boot.addEventListener('click', () => boot.classList.add('done'));
+})();
+</script>
+</body>
+</html>
