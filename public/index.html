@@ -337,9 +337,24 @@ const sfx = {
 
 /* ================= 2. Network ================= */
 let me = null; try { me = JSON.parse(localStorage.getItem('bid:me')); } catch (e) {}
-let V = null, seq = 0, applied = 0, pollT = null, fails = 0;
+let V = null, seq = 0, applied = 0, pollT = null, fails = 0, inFlight = false;
 const saveMe = () => { try { me ? localStorage.setItem('bid:me', JSON.stringify(me)) : localStorage.removeItem('bid:me'); } catch (e) {} };
 const urlCode = (location.pathname.match(/^\/([A-Za-z]{4})\/?$/) || [])[1]?.toUpperCase() || new URLSearchParams(location.search).get('r')?.toUpperCase() || '';
+
+// Questions this browser has seen revealed, capped at the most recent 1,000 IDs.
+const SEEN_KEY = 'bid_seen_questions';
+function getSeenQuestionIds() {
+  try {
+    const a = JSON.parse(localStorage.getItem(SEEN_KEY) || '[]');
+    return Array.isArray(a) ? a : [];
+  } catch (e) { return []; }
+}
+function markQuestionSeen(qid) {
+  if (!qid) return;
+  const ids = getSeenQuestionIds().filter(x => x !== qid);
+  ids.push(qid);
+  try { localStorage.setItem(SEEN_KEY, JSON.stringify(ids.slice(-1000))); } catch (e) {}
+}
 
 async function api(action, extra = {}) {
   const my = ++seq, body = { action, ...extra };
@@ -359,18 +374,34 @@ async function api(action, extra = {}) {
   }
   return j;
 }
-function schedule(ms) { clearTimeout(pollT); pollT = setTimeout(tick, ms); }
+function pollDelay() { return (V && V.phase === 'play') ? 2500 : 3500; }
+function schedule(ms) {
+  clearTimeout(pollT); pollT = null;
+  if (!me || document.hidden) return;
+  pollT = setTimeout(tick, ms);
+}
 async function tick() {
-  if (!me) return;
+  if (!me || document.hidden || inFlight) return;
+  inFlight = true;
   try { await api('state'); fails = 0; $('#offline').hidden = true; }
   catch (e) {
+    inFlight = false;
     if (e.status === 404) return gone();
     if (++fails > 2) $('#offline').hidden = false;
+    schedule(pollDelay());
+    return;
   }
-  schedule(document.hidden ? 5000 : 1000);
+  inFlight = false;
+  schedule(pollDelay());
 }
-function gone() { me = null; V = null; saveMe(); history.replaceState(null, '', '/'); toast('That room has closed.'); render(); }
-document.addEventListener('visibilitychange', () => { if (!document.hidden && me) schedule(0); });
+function gone() {
+  clearTimeout(pollT); pollT = null; inFlight = false;
+  me = null; V = null; saveMe(); history.replaceState(null, '', '/'); toast('That room has closed.'); render();
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { clearTimeout(pollT); pollT = null; }
+  else if (me) { schedule(0); }
+});
 
 /* ================= 3. Screens ================= */
 const isHost = () => V && V.host === V.me;
@@ -457,6 +488,7 @@ const SCREENS = {
   reveal() {
     const done = seenReveal.has(`${V.code}|${V.game}|${V.round}`);
     const last = V.round + 1 >= V.rounds;
+    markQuestionSeen(V.q && V.q.id);
     return {
       key: `rev|${V.game}|${V.round}|${isHost()}`,
       main: revealHTML(done),
@@ -604,17 +636,17 @@ function homeVals() {
 }
 const ACT = {
   create: btn => { const { name } = homeVals(); if (!name) { $('#err').textContent = 'Add your name first.'; return shake($('#nm')); }
-    busy(btn, async () => { await api('create', { name }); schedule(1000); }); },
+    busy(btn, async () => { await api('create', { name }); schedule(pollDelay()); }); },
   join: btn => { const { name, code } = homeVals();
     if (!name) { $('#err').textContent = 'Add your name first.'; return shake($('#nm')); }
     if (code.length !== 4) { $('#err').textContent = 'Room codes are 4 letters.'; return shake($('#code')); }
-    busy(btn, async () => { await api('join', { name, code }); schedule(1000); }); },
+    busy(btn, async () => { await api('join', { name, code }); schedule(pollDelay()); }); },
   share: async () => {
     const url = location.origin + '/' + V.code;
     if (navigator.share) { try { await navigator.share({ title: 'bid', text: `Join my bid room: ${V.code}`, url }); return; } catch (e) { if (e.name === 'AbortError') return; } }
     try { await navigator.clipboard.writeText(url); toast('Invite link copied'); } catch (e) { toast(url); }
   },
-  start: btn => busy(btn, () => api('start')),
+  start: btn => busy(btn, () => api('start', { seenIds: getSeenQuestionIds() })),
   dec: () => { setBid(draft.v - stepOf(V.q)); sfx.tick(); },
   inc: () => { setBid(draft.v + stepOf(V.q)); sfx.tick(); },
   lock: btn => { sfx.lock(); busy(btn, () => api('bid', { value: draft.v, game: V.game, round: V.round })); },
@@ -643,7 +675,7 @@ let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(fit
 $('#bootArt').innerHTML = critter({ mood: 'happy', arms: 'up' }) + LOGO;
 (async () => {
   if (me && (!urlCode || urlCode === me.code)) {
-    try { await api('state'); schedule(1000); } catch (e) { if (e.status === 404) { me = null; saveMe(); } render(); if (e.net) schedule(2000); }
+    try { await api('state'); schedule(pollDelay()); } catch (e) { if (e.status === 404) { me = null; saveMe(); } render(); if (e.net) schedule(2000); }
   } else render();
   const boot = $('#boot'); setTimeout(() => boot.classList.add('done'), RM() ? 0 : 900);
   boot.addEventListener('click', () => boot.classList.add('done'));

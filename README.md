@@ -45,7 +45,7 @@ vercel.json            /ABCD invite links → index.html
 ```
 
 - **Rooms** are 4-letter codes that expire 6 hours after the last activity.
-- **Phones poll** the server about once a second, so there are no WebSockets to host.
+- **Phones poll** the server every 2.5 seconds during rounds (3.5s in the lobby) and pause automatically when backgrounded.
 - **Bids are hidden** from other players until the reveal, and can't be changed once locked.
 - **The round reveals itself** when everyone present has bid. The host can also tap **Reveal now** to skip someone who wandered off.
 - **Host** is the earliest player still in the room. If the host leaves, the next player takes over automatically.

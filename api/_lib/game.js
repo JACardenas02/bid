@@ -1,6 +1,6 @@
 // Server-authoritative game logic. One Redis hash per room:
-//   meta            JSON { phase, game, round, deck, created }   (host writes only)
-//   p:{id}          JSON { name, c, token, joined }               (player record)
+//   meta            JSON { phase, game, round, deck, seen, created } (host writes only)
+//   p:{id}          JSON { name, c, token, joined }                  (player record)
 //   s:{id}          last-seen timestamp
 //   b:{g}:{r}:{id}  a player's bid (HSETNX, so it can't change once locked)
 //   rv:{g}:{r}      set once when a round is revealed (HSETNX)
@@ -25,6 +25,11 @@ const cleanName = n => String(n ?? '').replace(/[\u0000-\u001f\u007f<>]/g, '').r
 const bKey = (g, r, id) => `b:${g}:${r}:${id}`;
 const rvKey = (g, r) => `rv:${g}:${r}`;
 
+function cleanSeenIds(v) {
+  if (!Array.isArray(v)) return [];
+  return v.filter(x => typeof x === 'string' && x.length > 0 && x.length <= 32).slice(-1000);
+}
+
 function toHash(arr) { const h = {}; if (Array.isArray(arr)) for (let i = 0; i < arr.length; i += 2) h[arr[i]] = arr[i + 1]; return h; }
 async function load(code) { const [a] = await redis([['HGETALL', K(code)]]); return toHash(a); }
 function playersOf(h) {
@@ -47,11 +52,24 @@ function resultOf(h, meta, r) {
   const exact = winners.length > 0 && best === q.ans;
   return { q, bids, winners, exact, pts: exact ? 5 : 3 };
 }
-function pickDeck(prev = []) {
+
+// Picks ROUNDS question indexes using an unbiased 16-bit Fisher-Yates shuffle,
+// ranked by freshness:
+//   0: unseen & not in previous deck
+//   1: unseen & in previous deck
+//   2: seen & not in previous deck
+//   3: seen & in previous deck
+function pickDeck(prev = [], seenIds = []) {
+  const seen = new Set(seenIds);
+  const prevSet = new Set(Array.isArray(prev) ? prev : []);
   const idx = QUESTIONS.map((_, i) => i);
-  for (let i = idx.length - 1; i > 0; i--) { const j = randomBytes(1)[0] % (i + 1); [idx[i], idx[j]] = [idx[j], idx[i]]; }
-  const fresh = idx.filter(i => !prev.includes(i));
-  return [...fresh, ...idx.filter(i => prev.includes(i))].slice(0, ROUNDS);
+  for (let i = idx.length - 1; i > 0; i--) {
+    const j = randomBytes(2).readUInt16BE(0) % (i + 1);
+    [idx[i], idx[j]] = [idx[j], idx[i]];
+  }
+  const rank = i => (seen.has(QUESTIONS[i].id) ? 2 : 0) + (prevSet.has(i) ? 1 : 0);
+  idx.sort((a, b) => rank(a) - rank(b));
+  return idx.slice(0, ROUNDS);
 }
 
 function view(code, h, meId, now) {
@@ -73,7 +91,7 @@ function view(code, h, meId, now) {
   let q = null, result = null;
   if (meta.phase === 'play') {
     const Q = QUESTIONS[meta.deck[meta.round]];
-    q = { text: Q.q, unit: Q.unit, min: Q.min, max: Q.max, year: Boolean(Q.yr) };
+    q = { id: Q.id, text: Q.q, unit: Q.unit, min: Q.min, max: Q.max, year: Boolean(Q.yr) };
     if (revealed) {
       const res = resultOf(h, meta, meta.round);
       result = {
@@ -113,7 +131,7 @@ export async function act(b) {
   if (action === 'create') {
     const name = cleanName(b.name);
     if (!name) return fail(400, 'Add your name first.');
-    const meta = { phase: 'lobby', game: 0, round: 0, deck: [], created: now };
+    const meta = { phase: 'lobby', game: 0, round: 0, deck: [], seen: [], created: now };
     let code = null;
     for (let i = 0; i < 12 && !code; i++) {
       const c = Array.from(randomBytes(4), x => LETTERS[x % LETTERS.length]).join('');
@@ -176,7 +194,11 @@ export async function act(b) {
       if (!isHost) return fail(403, 'Only the host can start.');
       if (meta.phase === 'play') break;
       if (ps.length < 2) return fail(400, 'You need at least 2 players.');
-      const m = { ...meta, phase: 'play', game: meta.game + 1, round: 0, deck: pickDeck(meta.deck), started: now };
+      const clientSeen = cleanSeenIds(b.seenIds);
+      const mergedSeen = [...new Set([...cleanSeenIds(meta.seen), ...clientSeen])].slice(-1500);
+      const deck = pickDeck(meta.deck, mergedSeen);
+      const nextSeen = [...new Set([...mergedSeen, ...deck.map(i => QUESTIONS[i].id)])].slice(-1500);
+      const m = { ...meta, phase: 'play', game: meta.game + 1, round: 0, deck, seen: nextSeen, started: now };
       cmds.push(['HSET', k, 'meta', JSON.stringify(m)]);
       break;
     }
